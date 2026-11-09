@@ -456,7 +456,7 @@ input,select,textarea{font-size:16px}
       <div class="nav-r"><button class="navbtn" id="scanTop" data-press><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg>Scan</button></div></div>
     <header class="lt"><div class="lt-sub" id="homeDate"></div><h1 id="homeTitle">Today</h1></header>
     <div class="wkhead"><button class="iconbtn" id="wkPrev" aria-label="Previous week">‹</button><span class="t" id="wkLabel"></span>
-      <button class="chip" id="todayBtn" data-press>Today</button><button class="iconbtn" id="wkNext" aria-label="Next week">›</button></div>
+      <button class="chip" id="ydayBtn" data-press>Yesterday</button><button class="chip" id="todayBtn" data-press>Today</button><button class="iconbtn" id="wkNext" aria-label="Next week">›</button></div>
     <div class="stripwrap" id="stripWrap"><div class="striptrack" id="stripTrack"></div></div>
     <div class="toolrow">
       <button class="chip" id="copyDay" data-press>Copy day</button>
@@ -867,7 +867,9 @@ function shiftWeek(dir,v=0){const W=wrap.offsetWidth;trackA.set(-dir*W,{velocity
   wrap.addEventListener("click",e=>{if(moved){e.stopPropagation();return;}const b=e.target.closest("[data-day]");if(!b)return;curDay=b.dataset.day;
     $$(".dayb").forEach(x=>x.classList.toggle("on",x.dataset.day===curDay));openMeals={};renderHome();vib(4);},true);})();
 $("#wkPrev").onclick=()=>shiftWeek(-1);$("#wkNext").onclick=()=>shiftWeek(1);
-$("#todayBtn").onclick=()=>{curDay=todayStr();weekStart=startOfWeek(curDay);openMeals={};renderStrip();renderHome();};
+function jumpTo(k){curDay=k;weekStart=startOfWeek(curDay);openMeals={};renderStrip();renderHome();vib(4);}
+$("#todayBtn").onclick=()=>jumpTo(todayStr());$("#ydayBtn").onclick=()=>jumpTo(addDays(todayStr(),-1));
+function markJump(){const t=todayStr();$("#todayBtn").classList.toggle("on",curDay===t);$("#ydayBtn").classList.toggle("on",curDay===addDays(t,-1));}
 
 /* copy / paste / clear day */
 let clip=null;
@@ -881,8 +883,8 @@ $("#clearDay").onclick=async()=>{if(!dayHasFood(curDay)){toast("This day is alre
 /* meals (collapsible) */
 let openMeals={};
 function renderHome(){
-  const isToday=curDay===todayStr();
-  $("#homeTitle").textContent=isToday?"Today":fmt(curDay,{weekday:"long"});
+  markJump();const isToday=curDay===todayStr();
+  const isYday=curDay===addDays(todayStr(),-1);$("#homeTitle").textContent=isToday?"Today":isYday?"Yesterday":fmt(curDay,{weekday:"long"});
   $("#homeDate").textContent=fmt(curDay,{weekday:"long",month:"short",day:"numeric"});
   $("#homeNav").textContent=isToday?"Today":fmt(curDay,{month:"short",day:"numeric"});
   renderRings();
@@ -1480,7 +1482,14 @@ document.addEventListener("dblclick",e=>e.preventDefault(),{passive:false});
 (function(){let last=0;document.addEventListener("touchend",e=>{const now=Date.now();
   if(now-last<350&&!e.target.closest("input,textarea,select")){e.preventDefault();const t=e.target.closest("button,[data-press],[data-day],.row,.chip,.mh");if(t)t.click();}
   last=now;},{passive:false});})();
-document.addEventListener("touchmove",e=>{if(e.touches&&e.touches.length>1)e.preventDefault();},{passive:false});
+(function(){const vm=document.querySelector('meta[name="viewport"]');if(!vm)return;const base=vm.getAttribute("content");
+  let busy=false;function unzoom(){if(busy)return;busy=true;vm.setAttribute("content","width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover");
+    setTimeout(()=>{vm.setAttribute("content",base);busy=false;},500);}
+  const zoomed=()=>window.visualViewport&&visualViewport.scale>1.02;let t=null;
+  const check=()=>{clearTimeout(t);t=setTimeout(()=>{if(zoomed())unzoom();},350);};
+  if(window.visualViewport)visualViewport.addEventListener("resize",check);
+  document.addEventListener("touchend",e=>{if(!e.touches||e.touches.length===0)check();},{passive:true});
+  addEventListener("pageshow",check);})();
 /* ================= BOOT ================= */
 onShow.stats=renderProgress;onShow.work=renderWork;onShow.more=()=>{renderMore();renderKey();};
 renderStrip();renderHome();renderPlan();renderBrands();renderWork();renderMore();renderKey();
