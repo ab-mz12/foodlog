@@ -463,6 +463,11 @@ input,select,textarea{font-size:16px}
       <button class="chip" id="pasteDay" data-press style="display:none">Paste</button>
       <button class="chip warn" id="clearDay" data-press>Clear day</button>
     </div>
+    <section class="card" id="bkCard" style="display:none;padding:14px 16px">
+      <div style="font-weight:600;font-size:16px">Time for a backup</div>
+      <div id="bkMsg" style="font-size:13px;color:var(--label2);padding:4px 0 12px"></div>
+      <div class="grid2" style="padding:0"><button class="btn" id="bkNow" data-press>Back up now</button><button class="btn ghost" id="bkLater" data-press>Tomorrow</button></div>
+    </section>
     <section class="card">
       <div class="rings">
         <svg id="ringSvg" viewBox="0 0 150 150" width="150" height="150"></svg>
@@ -537,7 +542,8 @@ input,select,textarea{font-size:16px}
     <section class="card" id="tgtList"></section>
     <div class="sec-h"><h2>Export for coaching</h2></div>
     <section class="card" style="padding-top:12px">
-      <p class="sheet-note" style="padding-top:0">Same format as your current app — paste it to Claude for a check-up.</p>
+      <p class="sheet-note" style="padding-top:0">Same format as your current app — paste it to Claude for a check-up. Download = backup: save it to Files.</p>
+      <p class="sheet-note" id="bkStatus" style="padding-top:0"></p>
       <div style="padding:0 16px 12px"><button class="btn" id="expGen" data-press>Generate export</button></div>
       <div id="expBox" style="display:none"><textarea class="exp" id="expOut" readonly></textarea>
         <div class="grid2" style="padding-top:0"><button class="btn ghost" id="expCopy" data-press>Copy</button><button class="btn ghost" id="expDl" data-press>Download</button></div></div>
@@ -1473,9 +1479,26 @@ function buildExport(){pruneEmpty();saveNow();const data={profile_abdullah:PROFI
 let expText="";
 $("#expGen").onclick=()=>{expText=buildExport();$("#expOut").value=expText.slice(0,6000)+(expText.length>6000?"\n…":"");$("#expBox").style.display="";toast(`Export ready · ${(expText.length/1024).toFixed(0)} KB`);};
 $("#expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(expText);toast("📋 Copied");}catch(e){const ta=$("#expOut");ta.value=expText;ta.select();try{document.execCommand("copy");toast("📋 Copied");}catch(e2){toast("Select the text and copy");}}};
-$("#expDl").onclick=async()=>{const name=`foodlog-abdullah-${todayStr()}.json`;const blob=new Blob([expText],{type:"application/json"});
-  try{const f=new File([blob],name,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return;}}catch(e){if(e&&e.name==="AbortError")return;}
-  try{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}catch(e){toast("Download isn't available — use Copy");}};
+async function saveExportFile(txt){const name=`foodlog-abdullah-${todayStr()}.json`;const blob=new Blob([txt],{type:"application/json"});
+  try{const f=new File([blob],name,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return true;}}catch(e){if(e&&e.name==="AbortError")return false;}
+  try{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return true;}catch(e){toast("Download isn't available — use Copy");return false;}}
+$("#expDl").onclick=async()=>{if(await saveExportFile(expText))markBackup();};
+/* weekly backup reminder (device-only keys; not exported) */
+const BK_KEY="lastbackup_abdullah",BK_SNOOZE="bksnooze_abdullah",BK_EVERY=7;
+function bkGet(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}}
+function bkSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function daysSince(s){if(!s)return Infinity;return Math.round((pd(todayStr())-pd(s))/86400000);}
+function hasAnyData(){return Object.keys(store).length>0||Object.keys(WEIGHT).length>0||(WK.weeks||[]).length>0;}
+function markBackup(){bkSet(BK_KEY,todayStr());checkBackup();toast("✓ Backup saved — keep it in Files");}
+function checkBackup(){const last=bkGet(BK_KEY),n=daysSince(last);
+  $("#bkStatus").textContent=last?`Last backup: ${n===0?"today":n===1?"yesterday":n+" days ago"} (${fmt(last,{month:"short",day:"numeric"})})`:"No backup yet on this phone.";
+  const show=hasAnyData()&&n>=BK_EVERY&&bkGet(BK_SNOOZE)!==todayStr();
+  $("#bkMsg").textContent=last?`Last one was ${n} days ago. Save a copy to Files so a Safari wipe can't erase your log.`:"Save a copy to Files so a Safari wipe can't erase your log. Takes 5 seconds.";
+  $("#bkCard").style.display=show?"":"none";}
+$("#bkNow").onclick=async()=>{const t=buildExport();expText=t;if(await saveExportFile(t))markBackup();};
+$("#bkLater").onclick=()=>{bkSet(BK_SNOOZE,todayStr());checkBackup();};
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
+checkBackup();
 /* restore from backup (merge: what's already here wins) */
 const IMP_KEYS=["profile_abdullah","foodlog_abdullah","supplog_abdullah","customfoods_abdullah","favorites_abdullah","weight_abdullah","wtmeta_abdullah","workout_abdullah"];
 function parseBackup(txt){const i=txt.indexOf("{"),j=txt.lastIndexOf("}");if(i<0||j<i)throw 0;const o=JSON.parse(txt.slice(i,j+1));const d=o&&o.data?o.data:o;
