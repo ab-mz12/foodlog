@@ -7,9 +7,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b0c0e">
-<link rel="apple-touch-icon" sizes="180x180" href="https://ab-mz12.github.io/foodlog/apple-touch-icon.png">
-<link rel="apple-touch-icon-precomposed" sizes="180x180" href="https://ab-mz12.github.io/foodlog/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="https://ab-mz12.github.io/foodlog/icon-192.png">
 <title>Abdullah's Daily Food Log</title>
 <style>
 
@@ -545,6 +542,14 @@ input,select,textarea{font-size:16px}
       <div id="expBox" style="display:none"><textarea class="exp" id="expOut" readonly></textarea>
         <div class="grid2" style="padding-top:0"><button class="btn ghost" id="expCopy" data-press>Copy</button><button class="btn ghost" id="expDl" data-press>Download</button></div></div>
     </section>
+    <div class="sec-h"><h2>Restore from backup</h2></div>
+    <section class="card" style="padding-top:12px">
+      <p class="sheet-note" style="padding-top:0">Load an export file (or paste its text). It's merged in — anything already logged here is kept.</p>
+      <input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" style="display:none">
+      <div class="grid2" style="padding-top:0"><button class="btn" id="impPick" data-press>Choose file</button><button class="btn ghost" id="impPasteBtn" data-press>Paste text</button></div>
+      <div id="impPasteBox" style="display:none"><textarea class="exp" id="impText" placeholder="Paste your export here"></textarea>
+        <div style="padding:0 16px 12px"><button class="btn" id="impGo" data-press>Restore</button></div></div>
+    </section>
     <div class="sec-h"><h2>Photo scanning</h2></div>
     <section class="card" style="padding-top:12px">
       <p class="sheet-note" style="padding-top:0">Barcodes are free and need nothing. To read nutrition labels and meal photos, paste a free Google Gemini API key (from aistudio.google.com/apikey). It stays on this phone only and is never in your export.</p>
@@ -729,7 +734,7 @@ const store=load("foodlog_abdullah",{}), CUSTOM=load("customfoods_abdullah",[]),
       WEIGHT=load("weight_abdullah",{}), WMETA=load("wtmeta_abdullah",{}), PROFILE=load("profile_abdullah",{});
 let WK=load("workout_abdullah",null);if(!WK||!Array.isArray(WK.weeks))WK={weeks:[],active:null};
 let saveT=null,saveWarned=false;
-function saveNow(){clearTimeout(saveT);saveT=null;try{pruneEmpty();
+function saveNow(){clearTimeout(saveT);saveT=null;if(window.__restoring)return;try{pruneEmpty();
   localStorage.setItem("foodlog_abdullah",JSON.stringify(store));localStorage.setItem("customfoods_abdullah",JSON.stringify(CUSTOM));
   localStorage.setItem("favorites_abdullah",JSON.stringify(FAVS));localStorage.setItem("supplog_abdullah",JSON.stringify(SUPP));
   localStorage.setItem("weight_abdullah",JSON.stringify(WEIGHT));localStorage.setItem("wtmeta_abdullah",JSON.stringify(WMETA));
@@ -1471,6 +1476,45 @@ $("#expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(expText)
 $("#expDl").onclick=async()=>{const name=`foodlog-abdullah-${todayStr()}.json`;const blob=new Blob([expText],{type:"application/json"});
   try{const f=new File([blob],name,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return;}}catch(e){if(e&&e.name==="AbortError")return;}
   try{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}catch(e){toast("Download isn't available — use Copy");}};
+/* restore from backup (merge: what's already here wins) */
+const IMP_KEYS=["profile_abdullah","foodlog_abdullah","supplog_abdullah","customfoods_abdullah","favorites_abdullah","weight_abdullah","wtmeta_abdullah","workout_abdullah"];
+function parseBackup(txt){const i=txt.indexOf("{"),j=txt.lastIndexOf("}");if(i<0||j<i)throw 0;const o=JSON.parse(txt.slice(i,j+1));const d=o&&o.data?o.data:o;
+  if(!d||!IMP_KEYS.some(k=>k in d))throw 0;return d;}
+function isObj(v){return v&&typeof v==="object"&&!Array.isArray(v);}
+function restoreBackup(d){saveNow();let days=0,wts=0,wks=0;
+  const cur=k=>load(k,null);
+  const fl=Object.assign({},isObj(d.foodlog_abdullah)?d.foodlog_abdullah:{});const curFl=cur("foodlog_abdullah")||{};
+  Object.keys(fl).forEach(k=>{if(!(k in curFl))days++;});Object.assign(fl,curFl);
+  const sp=Object.assign({},isObj(d.supplog_abdullah)?d.supplog_abdullah:{},cur("supplog_abdullah")||{});
+  const wt=Object.assign({},isObj(d.weight_abdullah)?d.weight_abdullah:{});const curWt=cur("weight_abdullah")||{};
+  Object.keys(wt).forEach(k=>{if(!(k in curWt))wts++;});Object.assign(wt,curWt);
+  const cf=(cur("customfoods_abdullah")||[]).slice();const cfn=new Set(cf.map(x=>x&&x.name));
+  (Array.isArray(d.customfoods_abdullah)?d.customfoods_abdullah:[]).forEach(x=>{if(x&&!cfn.has(x.name)){cf.push(x);cfn.add(x.name);}});
+  const fv=(cur("favorites_abdullah")||[]).slice();(Array.isArray(d.favorites_abdullah)?d.favorites_abdullah:[]).forEach(x=>{if(!fv.includes(x))fv.push(x);});
+  const pr=Object.assign({},isObj(d.profile_abdullah)?d.profile_abdullah:{});const curPr=cur("profile_abdullah")||{};Object.keys(curPr).forEach(k=>{if(curPr[k]!==""&&curPr[k]!=null)pr[k]=curPr[k];});
+  const wm=Object.assign({},isObj(d.wtmeta_abdullah)?d.wtmeta_abdullah:{});const curWm=cur("wtmeta_abdullah")||{};Object.keys(curWm).forEach(k=>{if(curWm[k]!==""&&curWm[k]!=null)wm[k]=curWm[k];});
+  const bw=isObj(d.workout_abdullah)&&Array.isArray(d.workout_abdullah.weeks)?d.workout_abdullah:{weeks:[],active:null};
+  const cw=cur("workout_abdullah");let wk;
+  if(!cw||!Array.isArray(cw.weeks)||!cw.weeks.length){wk=bw;wks=bw.weeks.length;}
+  else{const ids=new Set(cw.weeks.map(w=>w.id));const add=bw.weeks.filter(w=>!ids.has(w.id));wks=add.length;wk=Object.assign({},cw,{weeks:add.concat(cw.weeks)});}
+  clearTimeout(saveT);saveT=null;window.__restoring=true;
+  try{localStorage.setItem("foodlog_abdullah",JSON.stringify(fl));localStorage.setItem("supplog_abdullah",JSON.stringify(sp));
+    localStorage.setItem("weight_abdullah",JSON.stringify(wt));localStorage.setItem("customfoods_abdullah",JSON.stringify(cf));
+    localStorage.setItem("favorites_abdullah",JSON.stringify(fv));localStorage.setItem("profile_abdullah",JSON.stringify(pr));
+    localStorage.setItem("wtmeta_abdullah",JSON.stringify(wm));localStorage.setItem("workout_abdullah",JSON.stringify(wk));}
+  catch(e){window.__restoring=false;toast("⚠︎ Couldn't save — phone storage may be full");return;}
+  toast(`✓ Restored ${days} days · ${wts} weights · ${wks} weeks`);setTimeout(()=>location.reload(),1200);}
+let impArmed=null;
+function tryRestore(txt){let d;try{d=parseBackup(txt);}catch(e){toast("That doesn't look like an export");return;}
+  const n=isObj(d.foodlog_abdullah)?Object.keys(d.foodlog_abdullah).length:0;
+  if(impArmed!==txt){impArmed=txt;toast(`Backup has ${n} food days — tap again to restore`);setTimeout(()=>{if(impArmed===txt)impArmed=null;},6000);return;}
+  impArmed=null;restoreBackup(d);}
+let impFileTxt="";
+$("#impPick").onclick=()=>{$("#impFile").value="";$("#impFile").click();};
+$("#impFile").onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{impFileTxt=await f.text();}catch(err){toast("Couldn't read that file");return;}impArmed=null;tryRestore(impFileTxt);
+  $("#impPick").textContent="Tap to confirm restore";$("#impPick").onclick=()=>{tryRestore(impFileTxt);};};
+$("#impPasteBtn").onclick=()=>{const b=$("#impPasteBox");b.style.display=b.style.display?"":"none";};
+$("#impGo").onclick=()=>tryRestore($("#impText").value);
 /* photo scanning settings */
 function renderKey(){const k=getKey();const ms=storedModels();$("#gkState").textContent=k?"Key saved · "+(ms?ms.flash+(ms.lite?" + "+ms.lite:""):"model picked on first scan"):"No key yet — barcodes still work";$("#gkIn").value="";$("#gkIn").placeholder=k?"•••• "+k.slice(-4):"Paste your Gemini API key";$("#gkDel").style.display=k?"":"none";}
 $("#gkSave").onclick=async()=>{const v=$("#gkIn").value.trim();if(!v){shake($("#gkIn"));return;}
