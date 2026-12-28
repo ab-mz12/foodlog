@@ -45,6 +45,8 @@ input{font:inherit;color:inherit}
 #app{position:absolute;inset:0;background:var(--bg);overflow:hidden;transform-origin:50% 0;will-change:transform}
 /* fill the whole screen on iPhone (incl. under the home bar in Home Screen mode) */
 @media (max-width:599px){ #stage{position:fixed;top:0;left:0;right:0;bottom:0;height:auto;margin:0 auto} }
+/* iOS Home Screen bug: the viewport comes up short by the status-bar height */
+@media (max-width:599px) and (display-mode: standalone){ html,body{height:calc(100% + env(safe-area-inset-top,0px))} #stage{bottom:auto;height:calc(100dvh + env(safe-area-inset-top,0px))} }
 @media (min-width:600px){
   body{background:radial-gradient(1200px 700px at 50% 0%,#1d1d22,#050505)}
   #stage{height:min(880px,calc(100dvh - 40px));width:404px;border-radius:52px;box-shadow:0 0 0 11px #1a1a1c,0 0 0 12px #3a3a3d,0 40px 90px rgba(0,0,0,.6)}
@@ -1573,5 +1575,6 @@ addEventListener("resize",()=>{layoutInd(true);Object.values(segs).forEach(g=>g.
 })();
 
 </script>
+<script>(function(){function fit(){if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)||innerWidth>=600)return;var big=Math.max(screen.height,screen.width),small=Math.min(screen.height,screen.width),h=innerWidth>innerHeight?small:big;var st=document.getElementById('stage');if(st){st.style.bottom='auto';st.style.height=h+'px';}document.documentElement.style.height=h+'px';document.body.style.height=h+'px';}addEventListener('resize',fit);addEventListener('orientationchange',function(){setTimeout(fit,300)});if(document.readyState!=='loading')fit();else document.addEventListener('DOMContentLoaded',fit);})();</script>
 </body>
 </html>
